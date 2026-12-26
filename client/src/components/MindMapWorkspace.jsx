@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import api, { getErrorMessage } from '../api/client';
 
+const TABS = [
+  { key: 'concepts', label: 'Concepts' },
+  { key: 'graph', label: 'Graph Engine' },
+  { key: 'recommendations', label: 'Recommendations' },
+  { key: 'collaboration', label: 'Collaboration' },
+];
+
 export default function MindMapWorkspace({ mindMapId, onBack }) {
   const [tab, setTab] = useState('concepts');
   const [mapData, setMapData] = useState(null);
@@ -9,6 +16,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
   const [progress, setProgress] = useState(null);
   const [recommendations, setRecommendations] = useState(null);
   const [graphOutput, setGraphOutput] = useState(null);
+  const [graphTitle, setGraphTitle] = useState('');
   const [comments, setComments] = useState([]);
   const [resources, setResources] = useState([]);
   const [versions, setVersions] = useState([]);
@@ -63,13 +71,17 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
   const completedSet = new Set(
     (progress?.completedConcepts || []).map((c) => c._id)
   );
+  const canEdit = ['editor', 'owner'].includes(mapData?.effectiveRole);
+  const pct = progress?.progressPercentage ?? 0;
 
   const handleAddNode = async (e) => {
     e.preventDefault();
     setError('');
+    setStatusMsg('');
     try {
       await api.post('/nodes', { mindMapId, title: nodeTitle, difficulty: nodeDiff });
       setNodeTitle('');
+      setStatusMsg('Concept node added.');
       await loadWorkspace();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -79,6 +91,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
   const handleAddConnection = async (e) => {
     e.preventDefault();
     setError('');
+    setStatusMsg('');
     try {
       await api.post('/connections', {
         mindMapId,
@@ -86,6 +99,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
         targetNodeId: tgtNode,
         relationshipType: relType,
       });
+      setStatusMsg('Connection created.');
       await loadWorkspace();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -106,10 +120,11 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
     }
   };
 
-  const runGraphEndpoint = async (path) => {
+  const runGraphEndpoint = async (path, label) => {
     setError('');
     try {
       const res = await api.get(`/graph/${mindMapId}/${path}`);
+      setGraphTitle(label);
       setGraphOutput(res.data.data);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -127,7 +142,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
       form.append('file', uploadFile);
       await api.post('/resources', form);
       setUploadFile(null);
-      setStatusMsg('Resource uploaded successfully');
+      setStatusMsg('Resource uploaded successfully.');
       await loadWorkspace();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -148,35 +163,66 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
     }
   };
 
+  const sequenceSteps = Array.isArray(graphOutput?.sequence)
+    ? graphOutput.sequence
+    : Array.isArray(graphOutput?.order)
+    ? graphOutput.order
+    : null;
+
   return (
     <div>
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: '1rem' }}>
-        <div>
-          <button type="button" className="secondary" onClick={onBack}>
-            &larr; Back to Dashboard
+      <div className="workspace-header">
+        <div className="row between" style={{ marginBottom: mapData ? '0.85rem' : 0 }}>
+          <button type="button" className="secondary sm" onClick={onBack}>
+            &larr; Dashboard
           </button>
+          {mapData && (
+            <div className="row">
+              <span className="badge">{mapData.effectiveRole}</span>
+              <span className="badge ready">{pct}% complete</span>
+            </div>
+          )}
         </div>
         {mapData && (
           <div>
-            <strong>{mapData.title}</strong>{' '}
-            <span className="badge">{mapData.effectiveRole}</span>{' '}
-            <span className="badge ready">{progress?.progressPercentage ?? 0}% complete</span>
+            <h2 style={{ margin: '0 0 0.25rem', fontSize: '1.45rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
+              {mapData.title}
+            </h2>
+            {mapData.description && (
+              <p className="muted" style={{ margin: '0 0 0.85rem' }}>{mapData.description}</p>
+            )}
+            <div className="progress-track">
+              <div
+                className={`progress-fill ${pct >= 100 ? 'success' : ''}`}
+                style={{ width: `${Math.min(100, pct)}%` }}
+              />
+            </div>
           </div>
         )}
       </div>
 
-      {error && <div className="alert">{error}</div>}
-      {statusMsg && <div className="alert info">{statusMsg}</div>}
+      {error && (
+        <div className="alert">
+          <span>{error}</span>
+          <button type="button" className="ghost sm" onClick={() => setError('')}>✕</button>
+        </div>
+      )}
+      {statusMsg && (
+        <div className="alert info">
+          <span>{statusMsg}</span>
+          <button type="button" className="ghost sm" onClick={() => setStatusMsg('')}>✕</button>
+        </div>
+      )}
 
       <div className="tabs">
-        {['concepts', 'graph', 'recommendations', 'collaboration'].map((t) => (
+        {TABS.map((t) => (
           <button
-            key={t}
+            key={t.key}
             type="button"
-            className={`tab-btn ${tab === t ? 'active' : ''}`}
-            onClick={() => setTab(t)}
+            className={`tab-btn ${tab === t.key ? 'active' : ''}`}
+            onClick={() => setTab(t.key)}
           >
-            {t.charAt(0).toUpperCase() + t.slice(1)}
+            {t.label}
           </button>
         ))}
       </div>
@@ -184,83 +230,108 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
       {tab === 'concepts' && (
         <div className="grid-2">
           <div className="card">
-            <h3>Concepts ({nodes.length})</h3>
-            {nodes.map((n) => {
-              const done = completedSet.has(n._id);
-              return (
-                <div className="list-item" key={n._id}>
-                  <div>
-                    <strong>{n.title}</strong>{' '}
-                    <span className="badge">{n.difficulty}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className={done ? 'success' : 'secondary'}
-                    onClick={() => toggleComplete(n._id)}
-                  >
-                    {done ? 'Completed' : 'Mark Complete'}
-                  </button>
-                </div>
-              );
-            })}
+            <h3 className="card-title">Concepts ({nodes.length})</h3>
+            <p className="card-subtitle">Track completion as you master each topic.</p>
 
-            {['editor', 'owner'].includes(mapData?.effectiveRole) && (
-              <form onSubmit={handleAddNode} style={{ marginTop: '1rem' }}>
-                <h4>Add Concept Node</h4>
-                <input
-                  required
-                  placeholder="Concept title (e.g., Superposition)"
-                  value={nodeTitle}
-                  onChange={(e) => setNodeTitle(e.target.value)}
-                />
-                <select value={nodeDiff} onChange={(e) => setNodeDiff(e.target.value)}>
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                </select>
-                <button type="submit">Add Concept</button>
-              </form>
+            {nodes.length === 0 ? (
+              <div className="empty-state">No concepts yet. Add your first concept node below.</div>
+            ) : (
+              nodes.map((n) => {
+                const done = completedSet.has(n._id);
+                return (
+                  <div className={`list-item ${done ? 'completed' : ''}`} key={n._id}>
+                    <div>
+                      <strong style={{ display: 'block', marginBottom: '0.2rem' }}>{n.title}</strong>
+                      <span className={`badge ${n.difficulty}`}>{n.difficulty}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className={`sm ${done ? 'success' : 'secondary'}`}
+                      onClick={() => toggleComplete(n._id)}
+                    >
+                      {done ? '✓ Completed' : 'Mark Complete'}
+                    </button>
+                  </div>
+                );
+              })
+            )}
+
+            {canEdit && (
+              <>
+                <hr className="divider" />
+                <form onSubmit={handleAddNode}>
+                  <h4 style={{ marginTop: 0 }}>Add Concept Node</h4>
+                  <label>Title</label>
+                  <input
+                    required
+                    placeholder="e.g., Superposition"
+                    value={nodeTitle}
+                    onChange={(e) => setNodeTitle(e.target.value)}
+                  />
+                  <label>Difficulty</label>
+                  <select value={nodeDiff} onChange={(e) => setNodeDiff(e.target.value)}>
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="advanced">Advanced</option>
+                  </select>
+                  <button type="submit">+ Add Concept</button>
+                </form>
+              </>
             )}
           </div>
 
           <div className="card">
-            <h3>Connections ({connections.length})</h3>
-            {connections.map((c) => {
-              const s = nodes.find((n) => n._id === c.sourceNodeId);
-              const t = nodes.find((n) => n._id === c.targetNodeId);
-              return (
-                <div className="list-item" key={c._id}>
-                  <span>
-                    {s?.title || c.sourceNodeId} &rarr; <strong>{t?.title || c.targetNodeId}</strong>{' '}
-                    <span className="badge">{c.relationshipType}</span>
-                  </span>
-                </div>
-              );
-            })}
+            <h3 className="card-title">Connections ({connections.length})</h3>
+            <p className="card-subtitle">Prerequisite and semantic edges linking your concepts.</p>
 
-            {['editor', 'owner'].includes(mapData?.effectiveRole) && nodes.length >= 2 && (
-              <form onSubmit={handleAddConnection} style={{ marginTop: '1rem' }}>
-                <h4>Add Relationship</h4>
-                <select required value={srcNode} onChange={(e) => setSrcNode(e.target.value)}>
-                  <option value="">Source (Prerequisite)...</option>
-                  {nodes.map((n) => (
-                    <option key={n._id} value={n._id}>{n.title}</option>
-                  ))}
-                </select>
-                <select required value={tgtNode} onChange={(e) => setTgtNode(e.target.value)}>
-                  <option value="">Target Concept...</option>
-                  {nodes.map((n) => (
-                    <option key={n._id} value={n._id}>{n.title}</option>
-                  ))}
-                </select>
-                <select value={relType} onChange={(e) => setRelType(e.target.value)}>
-                  <option value="prerequisite">Prerequisite</option>
-                  <option value="related">Related</option>
-                  <option value="subtopic">Subtopic</option>
-                  <option value="builds_on">Builds On</option>
-                </select>
-                <button type="submit">Connect Nodes</button>
-              </form>
+            {connections.length === 0 ? (
+              <div className="empty-state">Add at least two concepts to connect prerequisites.</div>
+            ) : (
+              connections.map((c) => {
+                const s = nodes.find((n) => n._id === c.sourceNodeId);
+                const t = nodes.find((n) => n._id === c.targetNodeId);
+                return (
+                  <div className="list-item" key={c._id}>
+                    <span style={{ fontSize: '0.9rem' }}>
+                      <span className="muted">{s?.title || c.sourceNodeId}</span>
+                      <span style={{ margin: '0 0.45rem', color: 'var(--primary)', fontWeight: 700 }}>&rarr;</span>
+                      <strong>{t?.title || c.targetNodeId}</strong>
+                    </span>
+                    <span className="badge">{c.relationshipType.replace('_', ' ')}</span>
+                  </div>
+                );
+              })
+            )}
+
+            {canEdit && nodes.length >= 2 && (
+              <>
+                <hr className="divider" />
+                <form onSubmit={handleAddConnection}>
+                  <h4 style={{ marginTop: 0 }}>Add Relationship</h4>
+                  <label>Source (Prerequisite)</label>
+                  <select required value={srcNode} onChange={(e) => setSrcNode(e.target.value)}>
+                    <option value="">Select source concept...</option>
+                    {nodes.map((n) => (
+                      <option key={n._id} value={n._id}>{n.title}</option>
+                    ))}
+                  </select>
+                  <label>Target Concept</label>
+                  <select required value={tgtNode} onChange={(e) => setTgtNode(e.target.value)}>
+                    <option value="">Select target concept...</option>
+                    {nodes.map((n) => (
+                      <option key={n._id} value={n._id}>{n.title}</option>
+                    ))}
+                  </select>
+                  <label>Relationship Type</label>
+                  <select value={relType} onChange={(e) => setRelType(e.target.value)}>
+                    <option value="prerequisite">Prerequisite</option>
+                    <option value="related">Related</option>
+                    <option value="subtopic">Subtopic</option>
+                    <option value="builds_on">Builds On</option>
+                  </select>
+                  <button type="submit">Connect Nodes</button>
+                </form>
+              </>
             )}
           </div>
         </div>
@@ -268,22 +339,38 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
 
       {tab === 'graph' && (
         <div className="card">
-          <h3>Knowledge Graph Engine</h3>
-          <div className="row" style={{ marginBottom: '1rem' }}>
-            <button type="button" onClick={() => runGraphEndpoint('cycles')}>Check Cycles</button>
-            <button type="button" onClick={() => runGraphEndpoint('topological-sort')}>Topological Sort</button>
-            <button type="button" onClick={() => runGraphEndpoint('bfs')}>Run BFS</button>
-            <button type="button" onClick={() => runGraphEndpoint('dfs')}>Run DFS</button>
-            <select
-              style={{ width: 200, marginBottom: 0 }}
-              value={targetSeqNode}
-              onChange={(e) => setTargetSeqNode(e.target.value)}
-            >
-              <option value="">Full Map Sequence</option>
-              {nodes.map((n) => (
-                <option key={n._id} value={n._id}>{n.title}</option>
-              ))}
-            </select>
+          <h3 className="card-title">Knowledge Graph Engine</h3>
+          <p className="card-subtitle">Run live traversals, cycle detection, and prerequisite ordering on this map.</p>
+
+          <div className="row" style={{ marginBottom: '1.15rem' }}>
+            <button type="button" className="secondary" onClick={() => runGraphEndpoint('cycles', 'Cycle Detection')}>
+              Check Cycles
+            </button>
+            <button type="button" className="secondary" onClick={() => runGraphEndpoint('topological-sort', 'Topological Sort')}>
+              Topological Sort
+            </button>
+            <button type="button" className="secondary" onClick={() => runGraphEndpoint('bfs', 'Breadth-First Search (BFS)')}>
+              Run BFS
+            </button>
+            <button type="button" className="secondary" onClick={() => runGraphEndpoint('dfs', 'Depth-First Search (DFS)')}>
+              Run DFS
+            </button>
+          </div>
+
+          <div className="list-item" style={{ marginBottom: '1.25rem' }}>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <label style={{ marginBottom: '0.25rem' }}>Target Concept for Learning Sequence</label>
+              <select
+                style={{ marginBottom: 0 }}
+                value={targetSeqNode}
+                onChange={(e) => setTargetSeqNode(e.target.value)}
+              >
+                <option value="">Full Map Sequence</option>
+                {nodes.map((n) => (
+                  <option key={n._id} value={n._id}>{n.title}</option>
+                ))}
+              </select>
+            </div>
             <button
               type="button"
               className="success"
@@ -291,17 +378,46 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                 runGraphEndpoint(
                   targetSeqNode
                     ? `learning-sequence?targetNodeId=${targetSeqNode}`
-                    : 'learning-sequence'
+                    : 'learning-sequence',
+                  'Learning Sequence'
                 )
               }
             >
-              Generate Learning Sequence
+              Generate Sequence &rarr;
             </button>
           </div>
-          {graphOutput && (
-            <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: '1rem', borderRadius: 8, overflowX: 'auto' }}>
-              {JSON.stringify(graphOutput, null, 2)}
-            </pre>
+
+          {graphOutput ? (
+            <div>
+              {graphTitle && <h4 style={{ marginTop: 0 }}>{graphTitle}</h4>}
+
+              {sequenceSteps && sequenceSteps.length > 0 && (
+                <div className="step-timeline">
+                  {sequenceSteps.map((step, idx) => (
+                    <div className="step-row" key={step.nodeId || step._id || idx}>
+                      <div className="step-num">{idx + 1}</div>
+                      <div style={{ flex: 1 }}>
+                        <strong>{step.title || step.node?.title || String(step)}</strong>
+                        {step.difficulty && (
+                          <span className={`badge ${step.difficulty}`} style={{ marginLeft: '0.5rem' }}>
+                            {step.difficulty}
+                          </span>
+                        )}
+                      </div>
+                      {step.status && (
+                        <span className={`badge ${step.status === 'locked' ? 'locked' : 'ready'}`}>
+                          {step.status}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <pre className="code-panel">{JSON.stringify(graphOutput, null, 2)}</pre>
+            </div>
+          ) : (
+            <div className="empty-state">Choose a graph algorithm above to inspect its live result.</div>
           )}
         </div>
       )}
@@ -309,32 +425,35 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
       {tab === 'recommendations' && recommendations && (
         <div className="grid-2">
           <div className="card">
-            <h3>Recommended Next Concepts</h3>
+            <h3 className="card-title">Recommended Next Concepts</h3>
+            <p className="card-subtitle">Unlocked topics whose prerequisites are satisfied.</p>
             {recommendations.recommendedNext.length === 0 ? (
-              <p className="muted">No pending ready concepts.</p>
+              <div className="empty-state">No pending ready concepts — great progress!</div>
             ) : (
               recommendations.recommendedNext.map((item) => (
-                <div className="list-item" key={item.node._id}>
+                <div className="list-item completed" key={item.node._id}>
                   <div>
                     <strong>{item.node.title}</strong>{' '}
                     <span className="badge ready">Ready</span>
-                    <div className="muted">{item.reason}</div>
+                    <div className="muted" style={{ marginTop: '0.2rem' }}>{item.reason}</div>
                   </div>
                 </div>
               ))
             )}
           </div>
+
           <div className="card">
-            <h3>Blocked (Missing Prerequisites)</h3>
+            <h3 className="card-title">Blocked Concepts</h3>
+            <p className="card-subtitle">Complete the listed prerequisites to unlock these.</p>
             {recommendations.blockedConcepts.length === 0 ? (
-              <p className="muted">No blocked concepts.</p>
+              <div className="empty-state">Nothing is currently blocked.</div>
             ) : (
               recommendations.blockedConcepts.map((item) => (
                 <div className="list-item" key={item.node._id}>
                   <div>
                     <strong>{item.node.title}</strong>{' '}
                     <span className="badge locked">Locked</span>
-                    <div className="muted">
+                    <div className="muted" style={{ marginTop: '0.2rem' }}>
                       Needs: {item.missingPrerequisites.map((p) => p.title).join(', ')}
                     </div>
                   </div>
@@ -348,14 +467,26 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
       {tab === 'collaboration' && (
         <div className="grid-2">
           <div className="card">
-            <h3>Resources (PDF / Images)</h3>
-            {resources.map((r) => (
-              <div className="list-item" key={r._id}>
-                <span>{r.originalName} ({Math.round(r.size / 1024)} KB)</span>
-                <button type="button" onClick={() => handleDownload(r)}>Download</button>
-              </div>
-            ))}
-            {['editor', 'owner'].includes(mapData?.effectiveRole) && (
+            <h3 className="card-title">Resources ({resources.length})</h3>
+            <p className="card-subtitle">Upload PDFs or images and stream them directly from the server.</p>
+
+            {resources.length === 0 ? (
+              <div className="empty-state" style={{ marginBottom: '0.9rem' }}>No resources uploaded yet.</div>
+            ) : (
+              resources.map((r) => (
+                <div className="list-item" key={r._id}>
+                  <div>
+                    <strong style={{ fontSize: '0.9rem' }}>{r.originalName}</strong>
+                    <div className="muted">{Math.round(r.size / 1024)} KB</div>
+                  </div>
+                  <button type="button" className="secondary sm" onClick={() => handleDownload(r)}>
+                    Download
+                  </button>
+                </div>
+              ))
+            )}
+
+            {canEdit && (
               <form onSubmit={handleUpload} style={{ marginTop: '0.8rem' }}>
                 <input
                   type="file"
@@ -366,13 +497,13 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
               </form>
             )}
 
-            <hr style={{ margin: '1rem 0' }} />
-            <h3>Version Snapshots ({versions.length})</h3>
-            {['editor', 'owner'].includes(mapData?.effectiveRole) && (
-              <div className="row" style={{ marginBottom: '0.6rem' }}>
+            <hr className="divider" />
+            <h3 className="card-title">Version Snapshots ({versions.length})</h3>
+            {canEdit && (
+              <div className="row" style={{ marginBottom: '0.8rem' }}>
                 <input
                   style={{ marginBottom: 0, flex: 1 }}
-                  placeholder="Version summary..."
+                  placeholder="Describe this snapshot..."
                   value={versionSummary}
                   onChange={(e) => setVersionSummary(e.target.value)}
                 />
@@ -381,30 +512,45 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                   onClick={async () => {
                     await api.post(`/versions/${mindMapId}`, { changeSummary: versionSummary || 'Snapshot' });
                     setVersionSummary('');
+                    setStatusMsg('Snapshot saved.');
                     loadWorkspace();
                   }}
                 >
-                  Save Version
+                  Save Snapshot
                 </button>
               </div>
             )}
-            {versions.map((v) => (
-              <div className="list-item" key={v._id}>
-                <span>v{v.versionNumber} — {v.changeSummary}</span>
-              </div>
-            ))}
+            {versions.length === 0 ? (
+              <p className="muted">No snapshots saved yet.</p>
+            ) : (
+              versions.map((v) => (
+                <div className="list-item" key={v._id}>
+                  <span>
+                    <span className="badge" style={{ marginRight: '0.5rem' }}>v{v.versionNumber}</span>
+                    {v.changeSummary}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="card">
-            <h3>Collaborators & Comments</h3>
-            {collaborators.map((c) => (
-              <div className="list-item" key={c.userId?._id || c.userId}>
-                <span>{c.userId?.email || c.userId}</span>
-                <span className="badge">{c.role}</span>
-              </div>
-            ))}
+            <h3 className="card-title">Collaborators ({collaborators.length})</h3>
+            <p className="card-subtitle">Manage view and edit access for your team.</p>
+
+            {collaborators.length === 0 ? (
+              <p className="muted">Only you have access right now.</p>
+            ) : (
+              collaborators.map((c) => (
+                <div className="list-item" key={c.userId?._id || c.userId}>
+                  <span style={{ fontSize: '0.9rem' }}>{c.userId?.email || c.userId}</span>
+                  <span className="badge">{c.role}</span>
+                </div>
+              ))
+            )}
+
             {mapData?.effectiveRole === 'owner' && (
-              <div className="row" style={{ marginBottom: '1rem' }}>
+              <div className="row" style={{ marginTop: '0.6rem', marginBottom: '1rem' }}>
                 <input
                   style={{ marginBottom: 0, flex: 1 }}
                   placeholder="Collaborator email..."
@@ -412,7 +558,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                   onChange={(e) => setCollabEmail(e.target.value)}
                 />
                 <select
-                  style={{ width: 110, marginBottom: 0 }}
+                  style={{ width: 115, marginBottom: 0 }}
                   value={collabRole}
                   onChange={(e) => setCollabRole(e.target.value)}
                 >
@@ -428,6 +574,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                         role: collabRole,
                       });
                       setCollabEmail('');
+                      setStatusMsg('Collaborator added.');
                       loadWorkspace();
                     } catch (err) {
                       setError(getErrorMessage(err));
@@ -439,11 +586,12 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
               </div>
             )}
 
-            <h4>Comments ({comments.length})</h4>
-            <div className="row" style={{ marginBottom: '0.6rem' }}>
+            <hr className="divider" />
+            <h3 className="card-title">Comments ({comments.length})</h3>
+            <div className="row" style={{ marginBottom: '0.8rem' }}>
               <input
                 style={{ marginBottom: 0, flex: 1 }}
-                placeholder="Write a comment..."
+                placeholder="Write a comment or note..."
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
               />
@@ -459,13 +607,19 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                 Post
               </button>
             </div>
-            {comments.map((cm) => (
-              <div className="list-item" key={cm._id}>
-                <div>
-                  <strong>{cm.userId?.name || 'User'}</strong>: {cm.content}
+            {comments.length === 0 ? (
+              <p className="muted">No comments yet. Start the discussion!</p>
+            ) : (
+              comments.map((cm) => (
+                <div className="list-item" key={cm._id} style={{ justifyContent: 'flex-start' }}>
+                  <div className="avatar sm">{(cm.userId?.name || 'U').slice(0, 1).toUpperCase()}</div>
+                  <div>
+                    <strong style={{ fontSize: '0.86rem' }}>{cm.userId?.name || 'User'}</strong>
+                    <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{cm.content}</div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}

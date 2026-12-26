@@ -1,0 +1,249 @@
+{
+  "info": {
+    "name": "MindMap Academy API",
+    "description": "Complete REST API collection for MindMap Academy (all 5 team modules).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "token", "value": "" },
+    { "key": "subjectId", "value": "" },
+    { "key": "mindMapId", "value": "" },
+    { "key": "nodeId", "value": "" },
+    { "key": "targetNodeId", "value": "" },
+    { "key": "resourceId", "value": "" },
+    { "key": "versionId", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "0. System",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "1. Auth & Users (Member 1)",
+      "item": [
+        {
+          "name": "Register Teacher",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Prof. Dirac\",\n  \"email\": \"dirac@mindmap.edu\",\n  \"password\": \"Password123\",\n  \"role\": \"teacher\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"dirac@mindmap.edu\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/me)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Prof. P.A.M. Dirac\",\n  \"profile\": { \"bio\": \"Quantum Mechanics\", \"institution\": \"Cambridge\" }\n}"
+            },
+            "url": "{{baseUrl}}/users/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Mind Maps, Subjects, Nodes & Connections (Member 2)",
+      "item": [
+        {
+          "name": "Create Subject",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Quantum Computing\",\n  \"category\": \"Physics\",\n  \"description\": \"Foundations to Quantum Algorithms\"\n}"
+            },
+            "url": "{{baseUrl}}/subjects"
+          }
+        },
+        {
+          "name": "Create Mind Map",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Quantum Computing Roadmap\",\n  \"description\": \"Linear Algebra to Shor's Algorithm\",\n  \"subjectId\": \"{{subjectId}}\",\n  \"visibility\": \"public\"\n}"
+            },
+            "url": "{{baseUrl}}/mindmaps"
+          }
+        },
+        {
+          "name": "Search & List Mind Maps",
+          "request": { "method": "GET", "url": "{{baseUrl}}/mindmaps?search=Quantum&page=1&limit=10" }
+        },
+        {
+          "name": "Create Concept Node",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mindMapId\": \"{{mindMapId}}\",\n  \"title\": \"Linear Algebra\",\n  \"difficulty\": \"beginner\",\n  \"estimatedMinutes\": 45\n}"
+            },
+            "url": "{{baseUrl}}/nodes"
+          }
+        },
+        {
+          "name": "Create Prerequisite Connection",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mindMapId\": \"{{mindMapId}}\",\n  \"sourceNodeId\": \"{{nodeId}}\",\n  \"targetNodeId\": \"{{targetNodeId}}\",\n  \"relationshipType\": \"prerequisite\"\n}"
+            },
+            "url": "{{baseUrl}}/connections"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Knowledge Graph Engine (Member 3)",
+      "item": [
+        {
+          "name": "BFS Traversal",
+          "request": { "method": "GET", "url": "{{baseUrl}}/graph/{{mindMapId}}/bfs?startNodeId={{nodeId}}" }
+        },
+        {
+          "name": "DFS Traversal",
+          "request": { "method": "GET", "url": "{{baseUrl}}/graph/{{mindMapId}}/dfs?startNodeId={{nodeId}}" }
+        },
+        {
+          "name": "Cycle Detection",
+          "request": { "method": "GET", "url": "{{baseUrl}}/graph/{{mindMapId}}/cycles" }
+        },
+        {
+          "name": "Topological Sort",
+          "request": { "method": "GET", "url": "{{baseUrl}}/graph/{{mindMapId}}/topological-sort" }
+        },
+        {
+          "name": "Targeted Learning Sequence",
+          "request": { "method": "GET", "url": "{{baseUrl}}/graph/{{mindMapId}}/learning-sequence?targetNodeId={{targetNodeId}}" }
+        },
+        {
+          "name": "Check Node Dependencies",
+          "request": { "method": "GET", "url": "{{baseUrl}}/graph/{{mindMapId}}/dependencies/{{targetNodeId}}" }
+        }
+      ]
+    },
+    {
+      "name": "4. Collaboration, Resources & Streams (Member 4)",
+      "item": [
+        {
+          "name": "Share Mind Map (Add Collaborator)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@mindmap.edu\",\n  \"role\": \"editor\"\n}"
+            },
+            "url": "{{baseUrl}}/collaboration/{{mindMapId}}/collaborators"
+          }
+        },
+        {
+          "name": "Export Mind Map NDJSON Stream",
+          "request": { "method": "GET", "url": "{{baseUrl}}/collaboration/{{mindMapId}}/export" }
+        },
+        {
+          "name": "Add Comment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mindMapId\": \"{{mindMapId}}\",\n  \"nodeId\": \"{{nodeId}}\",\n  \"content\": \"Review eigenvalues before superposition.\"\n}"
+            },
+            "url": "{{baseUrl}}/comments"
+          }
+        },
+        {
+          "name": "Save Version Snapshot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"changeSummary\": \"Added quantum algorithms branch\"\n}" },
+            "url": "{{baseUrl}}/versions/{{mindMapId}}"
+          }
+        },
+        {
+          "name": "Upload Resource (Multipart)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "mindMapId", "value": "{{mindMapId}}", "type": "text" },
+                { "key": "title", "value": "Lecture Notes PDF", "type": "text" },
+                { "key": "file", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/resources"
+          }
+        },
+        {
+          "name": "Download Resource (Stream)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/resources/{{resourceId}}/download" }
+        }
+      ]
+    },
+    {
+      "name": "5. Learning Analytics & Recommendations (Member 5)",
+      "item": [
+        {
+          "name": "Mark Concept Complete",
+          "request": { "method": "POST", "url": "{{baseUrl}}/progress/{{mindMapId}}/complete/{{nodeId}}" }
+        },
+        {
+          "name": "Get Map Progress",
+          "request": { "method": "GET", "url": "{{baseUrl}}/progress/{{mindMapId}}" }
+        },
+        {
+          "name": "Get Analytics Overview",
+          "request": { "method": "GET", "url": "{{baseUrl}}/analytics/overview" }
+        },
+        {
+          "name": "Get Subject-Wise Report",
+          "request": { "method": "GET", "url": "{{baseUrl}}/analytics/subjects" }
+        },
+        {
+          "name": "Get Next Concept Recommendations",
+          "request": { "method": "GET", "url": "{{baseUrl}}/analytics/recommendations/{{mindMapId}}" }
+        }
+      ]
+    }
+  ]
+}

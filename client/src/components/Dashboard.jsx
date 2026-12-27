@@ -232,6 +232,13 @@ export default function Dashboard({ user, onOpenMap }) {
             <button type="submit" disabled={!mapSubjectId}>
               + Create Mind Map
             </button>
+            {subjects.length === 0 && (
+              <p className="muted" style={{ margin: '0.5rem 0 0' }}>
+                {user.role === 'teacher' || user.role === 'admin'
+                  ? 'Create a subject first to enable mind map creation.'
+                  : 'Ask a teacher or admin to create a subject first.'}
+              </p>
+            )}
           </form>
         </div>
 

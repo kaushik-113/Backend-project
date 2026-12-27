@@ -29,14 +29,34 @@ const analyticsRoutes = require('../03-progress-and-analytics/routes/analyticsRo
  */
 const app = express();
 
+// Trust the first reverse proxy (Render, Railway, etc.) so express-rate-limit
+// reads the real client IP from X-Forwarded-For without throwing ValidationError.
+app.set('trust proxy', 1);
+
 // 1. Security headers
 app.use(helmet());
 
 // 2. Controlled Cross-Origin Resource Sharing for the React frontend
+// Supports comma-separated CLIENT_URL values and ignores trailing slashes.
+const normalizeOrigin = (url = '') => url.trim().replace(/\/+$/, '');
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      // Allow non-browser clients (health checks, Postman, curl) with no Origin header
+      if (!origin) return callback(null, true);
+      const cleanOrigin = normalizeOrigin(origin);
+      if (allowedOrigins.includes(cleanOrigin) || allowedOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
+    exposedHeaders: ['Content-Disposition', 'X-File-SHA256'],
   })
 );
 

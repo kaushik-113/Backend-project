@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api, { getErrorMessage } from '../api/client';
 
 const TABS = [
@@ -36,6 +36,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
   const [collabRole, setCollabRole] = useState('viewer');
   const [versionSummary, setVersionSummary] = useState('');
   const [uploadFile, setUploadFile] = useState(null);
+  const fileInputRef = useRef(null);
 
   const loadWorkspace = async () => {
     setError('');
@@ -99,6 +100,8 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
         targetNodeId: tgtNode,
         relationshipType: relType,
       });
+      setSrcNode('');
+      setTgtNode('');
       setStatusMsg('Connection created.');
       await loadWorkspace();
     } catch (err) {
@@ -142,6 +145,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
       form.append('file', uploadFile);
       await api.post('/resources', form);
       setUploadFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setStatusMsg('Resource uploaded successfully.');
       await loadWorkspace();
     } catch (err) {
@@ -393,24 +397,29 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
 
               {sequenceSteps && sequenceSteps.length > 0 && (
                 <div className="step-timeline">
-                  {sequenceSteps.map((step, idx) => (
-                    <div className="step-row" key={step.nodeId || step._id || idx}>
-                      <div className="step-num">{idx + 1}</div>
-                      <div style={{ flex: 1 }}>
-                        <strong>{step.title || step.node?.title || String(step)}</strong>
-                        {step.difficulty && (
-                          <span className={`badge ${step.difficulty}`} style={{ marginLeft: '0.5rem' }}>
-                            {step.difficulty}
+                  {sequenceSteps.map((step, idx) => {
+                    const title = step.title || step.node?.title || 'Concept';
+                    const difficulty = step.difficulty || step.node?.difficulty;
+                    const key = step.node?._id || step._id || idx;
+                    return (
+                      <div className="step-row" key={key}>
+                        <div className="step-num">{step.step || idx + 1}</div>
+                        <div style={{ flex: 1 }}>
+                          <strong>{title}</strong>
+                          {difficulty && (
+                            <span className={`badge ${difficulty}`} style={{ marginLeft: '0.5rem' }}>
+                              {difficulty}
+                            </span>
+                          )}
+                        </div>
+                        {step.status && (
+                          <span className={`badge ${step.status === 'locked' ? 'locked' : 'ready'}`}>
+                            {step.status}
                           </span>
                         )}
                       </div>
-                      {step.status && (
-                        <span className={`badge ${step.status === 'locked' ? 'locked' : 'ready'}`}>
-                          {step.status}
-                        </span>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -489,6 +498,7 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
             {canEdit && (
               <form onSubmit={handleUpload} style={{ marginTop: '0.8rem' }}>
                 <input
+                  ref={fileInputRef}
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.webp"
                   onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
@@ -510,10 +520,15 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                 <button
                   type="button"
                   onClick={async () => {
-                    await api.post(`/versions/${mindMapId}`, { changeSummary: versionSummary || 'Snapshot' });
-                    setVersionSummary('');
-                    setStatusMsg('Snapshot saved.');
-                    loadWorkspace();
+                    setError('');
+                    try {
+                      await api.post(`/versions/${mindMapId}`, { changeSummary: versionSummary || 'Snapshot' });
+                      setVersionSummary('');
+                      setStatusMsg('Snapshot saved.');
+                      await loadWorkspace();
+                    } catch (err) {
+                      setError(getErrorMessage(err));
+                    }
                   }}
                 >
                   Save Snapshot
@@ -599,9 +614,14 @@ export default function MindMapWorkspace({ mindMapId, onBack }) {
                 type="button"
                 onClick={async () => {
                   if (!commentText.trim()) return;
-                  await api.post('/comments', { mindMapId, content: commentText });
-                  setCommentText('');
-                  loadWorkspace();
+                  setError('');
+                  try {
+                    await api.post('/comments', { mindMapId, content: commentText });
+                    setCommentText('');
+                    await loadWorkspace();
+                  } catch (err) {
+                    setError(getErrorMessage(err));
+                  }
                 }}
               >
                 Post
